@@ -1,0 +1,11 @@
+DirectoryIndex index.php
+
+# 啟用 URL 重寫
+RewriteEngine On
+
+# /fmea/chat → /fmea/chat.html
+RewriteRule ^chat$ chat.html [L,R=302]
+
+# /fmea/chat/ → /fmea/chat.html (directory index)
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^chat/$ chat.html [L,R=302]

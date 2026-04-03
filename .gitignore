@@ -1,0 +1,15 @@
+# Database
+*.db
+
+# Backup files (too large, managed separately)
+backup/*.sql*
+backup/*.md
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+*.swp
+*.swo
+*~
