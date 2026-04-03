@@ -247,10 +247,10 @@ async function loadStations() {
         const res = await fetch(API + '/stations?t=' + Date.now());
         const data = await res.json();
         stations = Array.isArray(data) ? data : [];
-        const opts = stations.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+        const opts = stations.map(s => `<option value="${s.id}">[${s.sort_id}] ${esc(s.name)}</option>`).join('');
         document.getElementById('stationId').innerHTML = '<option value="">未指定</option>' + opts;
         // 同步 toolbar 篩選
-        const filterOpts = stations.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+        const filterOpts = stations.map(s => `<option value="${s.id}">[${s.sort_id}] ${esc(s.name)}</option>`).join('');
         document.getElementById('filterStation').innerHTML = '<option value="">全部工站</option>' + filterOpts;
     } catch (e) { console.error(e); }
 }

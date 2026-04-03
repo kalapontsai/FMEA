@@ -19,6 +19,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $path = str_replace('/fmea/api.php', '', $path);
 
+
 // 路由：/
 if ($path === '' || $path === '/') {
     switch ($method) {
@@ -233,6 +234,9 @@ if ($path === '' || $path === '/') {
     }
 }
 
+// 遷移：新增 sort_id 欄位（已由 stations.php 處理，api.php 只確保讀取出排序）
+// 本 block 已停用，確保 routes 正常運行
+
 // 路由：/machines
 elseif ($path === '/machines') {
     switch ($method) {
@@ -325,7 +329,7 @@ elseif (preg_match('#^/machines/(\d+)$#', $path, $matches)) {
 elseif ($path === '/stations') {
     switch ($method) {
         case 'GET':
-            $stations = $db->query('SELECT * FROM stations ORDER BY name ASC')->fetchAll();
+            $stations = $db->query('SELECT * FROM stations ORDER BY sort_id ASC, name ASC')->fetchAll();
             
             foreach ($stations as &$s) {
                 $s['fmea_count'] = $db->query('SELECT COUNT(*) FROM fmea WHERE station_id = ' . intval($s['id']))->fetchColumn();
@@ -344,12 +348,34 @@ elseif ($path === '/stations') {
             $name = trim($data['name']);
             
             try {
-                $stmt = $db->prepare('INSERT INTO stations (name, description) VALUES (?, ?)');
-                $stmt->execute([$name, $data['description'] ?? '']);
+                $db->beginTransaction();
+                
+                if (isset($data['sort_id']) && is_numeric($data['sort_id'])) {
+                    // 插入模式：指定位置，現有 >= 該位置的往後遞延
+                    $targetSortId = intval($data['sort_id']);
+                    $max = $db->query('SELECT MAX(sort_id) FROM stations')->fetchColumn();
+                    $max = ($max === null ? 0 : intval($max));
+                    if ($targetSortId > $max) $targetSortId = $max + 1;
+                    if ($targetSortId < 1) $targetSortId = 1;
+                    
+                    // 遞延：所有 sort_id >= target 的 +1
+                    $db->prepare('UPDATE stations SET sort_id = sort_id + 1 WHERE sort_id >= ?')->execute([$targetSortId]);
+                    $sortId = $targetSortId;
+                } else {
+                    // 附加模式：自動給 max+1
+                    $max = $db->query('SELECT MAX(sort_id) FROM stations')->fetchColumn();
+                    $sortId = ($max === null ? 0 : intval($max)) + 1;
+                }
+                
+                $stmt = $db->prepare('INSERT INTO stations (sort_id, name, description) VALUES (?, ?, ?)');
+                $stmt->execute([$sortId, $name, $data['description'] ?? '']);
                 $newId = $db->lastInsertId();
-                writeLog('CREATE', 'stations', $newId, ['name' => $name]);
-                jsonResponse(['id' => $newId, 'message' => '新增成功']);
+                
+                $db->commit();
+                writeLog('CREATE', 'stations', $newId, ['name' => $name, 'sort_id' => $sortId]);
+                jsonResponse(['id' => $newId, 'sort_id' => $sortId, 'message' => '新增成功（已插入於排序 #' . $sortId . '）']);
             } catch (PDOException $e) {
+                $db->rollBack();
                 if ($e->getCode() == 23000) {
                     jsonResponse(['error' => '工站名稱已存在'], 400);
                 }
@@ -382,6 +408,24 @@ elseif (preg_match('#^/stations/(\d+)$#', $path, $matches)) {
             if (array_key_exists('description', $data)) {
                 $stmt = $db->prepare('UPDATE stations SET description = ? WHERE id = ?');
                 $stmt->execute([$data['description'], $id]);
+            }
+            
+            if (isset($data['sort_id']) && is_numeric($data['sort_id'])) {
+                $newSort = intval($data['sort_id']);
+                // 取得目前所有 sort_id（含被更新的這筆）
+                $all = $db->query('SELECT id, sort_id FROM stations ORDER BY sort_id ASC')->fetchAll();
+                $map = [];
+                foreach ($all as $row) $map[$row['id']] = $row['sort_id'];
+                $map[$id] = $newSort;
+                asort($map);
+                $i = 1;
+                foreach ($map as $sid => $old) {
+                    $db->prepare("UPDATE stations SET sort_id = ? WHERE id = ?")->execute([$i, $sid]);
+                    $i++;
+                }
+                writeLog('UPDATE', 'stations', $id, ['sort_id' => $newSort, 'renumbered' => true]);
+                jsonResponse(['message' => '更新成功（已重新排序）']);
+                break;
             }
             
             writeLog('UPDATE', 'stations', $id, $data);

@@ -4,6 +4,7 @@
 -- 工站資料表
 CREATE TABLE IF NOT EXISTS stations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sort_id INTEGER DEFAULT 0,
     name TEXT NOT NULL UNIQUE,
     description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
