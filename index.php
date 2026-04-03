@@ -389,14 +389,42 @@ function calcImprovedRpn() {
 
 function onStatusChange() {
     const status = document.getElementById('status').value;
-    const s = document.getElementById('improvedS').value;
-    const o = document.getElementById('improvedO').value;
-    const d = document.getElementById('improvedD').value;
-    if (status === '已結案' && (!s || !o || !d)) {
-        alert('已結案必須填寫改善後 S、O、D 三個評分，請先填寫「風險評估」分數。');
-        // 自動切換到 Step 3 改善追蹤
-        showStep(3);
-        document.getElementById('improvedS').focus();
+    if (status === '已結案') {
+        // 檢查所有必填欄位（除備註外）
+        const fields = {
+            '日期': document.getElementById('createDate').value,
+            '機種': document.getElementById('machineId').value,
+            '失效模式': document.getElementById('failureMode').value,
+            '失效影響': document.getElementById('failureEffect').value,
+            '失效原因': document.getElementById('cause').value,
+            '嚴重度(S)': document.getElementById('severity').value,
+            '發生率(O)': document.getElementById('occurrence').value,
+            '偵測率(D)': document.getElementById('detection').value,
+            '改善後S': document.getElementById('improvedS').value,
+            '改善後O': document.getElementById('improvedO').value,
+            '改善後D': document.getElementById('improvedD').value,
+            '改善對策': document.getElementById('countermeasure').value,
+            '結果追蹤': document.getElementById('tracking').value
+        };
+        const empty = Object.entries(fields).filter(([k, v]) => !v).map(([k]) => k);
+        if (empty.length > 0) {
+            alert('已結案前請先填寫以下欄位：' + empty.join('、'));
+            document.getElementById('status').value = '追蹤中';
+            showStep(1);
+            // 中文欄位名 -> field ID 對照
+            const nameToId = {
+                '日期': 'createDate', '機種': 'machineId', '失效模式': 'failureMode',
+                '失效影響': 'failureEffect', '失效原因': 'cause',
+                '嚴重度(S)': 'severity', '發生率(O)': 'occurrence', '偵測率(D)': 'detection',
+                '改善後S': 'improvedS', '改善後O': 'improvedO', '改善後D': 'improvedD',
+                '改善對策': 'countermeasure', '結果追蹤': 'tracking'
+            };
+            for (const name of empty) {
+                const id = nameToId[name];
+                if (id) { document.getElementById(id).focus(); break; }
+            }
+            return;
+        }
     }
 }
 
@@ -477,13 +505,29 @@ async function saveFmea(e) {
     const improvedO = parseInt(document.getElementById('improvedO').value) || null;
     const improvedD = parseInt(document.getElementById('improvedD').value) || null;
     const status = document.getElementById('status').value;
-    if (status === '已結案' && (!improvedS || !improvedO || !improvedD)) {
-        alert('已結案必須填寫改善後 S、O、D 三個評分，請填寫後再儲存。');
-        showStep(3);
-        if (!improvedS) document.getElementById('improvedS').focus();
-        else if (!improvedO) document.getElementById('improvedO').focus();
-        else document.getElementById('improvedD').focus();
-        return;
+    if (status === '已結案') {
+        const fields = {
+            '日期': document.getElementById('createDate').value,
+            '機種': document.getElementById('machineId').value,
+            '失效模式': document.getElementById('failureMode').value,
+            '失效影響': document.getElementById('failureEffect').value,
+            '失效原因': document.getElementById('cause').value,
+            '嚴重度(S)': document.getElementById('severity').value,
+            '發生率(O)': document.getElementById('occurrence').value,
+            '偵測率(D)': document.getElementById('detection').value,
+            '改善後S': document.getElementById('improvedS').value,
+            '改善後O': document.getElementById('improvedO').value,
+            '改善後D': document.getElementById('improvedD').value,
+            '改善對策': document.getElementById('countermeasure').value,
+            '結果追蹤': document.getElementById('tracking').value
+        };
+        const empty = Object.entries(fields).filter(([k, v]) => !v).map(([k]) => k);
+        if (empty.length > 0) {
+            alert('已結案前請先填寫以下欄位：' + empty.join('、'));
+            document.getElementById('status').value = '追蹤中';
+            showStep(1);
+            return;
+        }
     }
     const stationId = document.getElementById('stationId').value;
 
