@@ -74,6 +74,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'add') {
     }
 }
 
+// 往上移動
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'move_up') {
+    $id = intval($_POST['id']);
+    $stmt = $db->prepare('SELECT sort_id FROM stations WHERE id = ?');
+    $stmt->execute([$id]);
+    $curr = $stmt->fetchColumn();
+    if ($curr !== false && $curr > 1) {
+        $stmt2 = $db->prepare('SELECT id FROM stations WHERE sort_id = ?');
+        $stmt2->execute([$curr - 1]);
+        $prev = $stmt2->fetchColumn();
+        if ($prev !== false) {
+            $db->prepare('UPDATE stations SET sort_id = ? WHERE id = ?')->execute([$curr - 1, $id]);
+            $db->prepare('UPDATE stations SET sort_id = ? WHERE id = ?')->execute([$curr, $prev]);
+            $msg = '已上移';
+            $msgType = 'success';
+        }
+    }
+}
+
+// 往下移動
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'move_down') {
+    $id = intval($_POST['id']);
+    $stmt = $db->prepare('SELECT sort_id FROM stations WHERE id = ?');
+    $stmt->execute([$id]);
+    $curr = $stmt->fetchColumn();
+    $max = $db->query('SELECT MAX(sort_id) FROM stations')->fetchColumn();
+    if ($curr !== false && $curr < $max) {
+        $stmt3 = $db->prepare('SELECT id FROM stations WHERE sort_id = ?');
+        $stmt3->execute([$curr + 1]);
+        $next = $stmt3->fetchColumn();
+        if ($next !== false) {
+            $db->prepare('UPDATE stations SET sort_id = ? WHERE id = ?')->execute([$curr + 1, $id]);
+            $db->prepare('UPDATE stations SET sort_id = ? WHERE id = ?')->execute([$curr, $next]);
+            $msg = '已下移';
+            $msgType = 'success';
+        }
+    }
+}
+
 // 更新
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'update') {
     $id = intval($_POST['id']);
@@ -106,6 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'update') {
     }
 }
 
+$totalStations = $db->query('SELECT COUNT(*) FROM stations')->fetchColumn();
 $stations = $db->query("SELECT s.*, (SELECT COUNT(*) FROM fmea WHERE station_id = s.id) as fmea_count FROM stations s ORDER BY $order")->fetchAll();
 $sortUrl = $sort === 'sort_id' ? '?sort=id' : '?sort=sort_id';
 $sortLabel = $sort === 'sort_id' ? '依 ID' : '依排序';
@@ -141,10 +181,10 @@ $sortLabel = $sort === 'sort_id' ? '依 ID' : '依排序';
         <div class="card-body">
             <form method="POST" class="form-row">
                 <input type="hidden" name="action" value="add">
-                <div class="form-group" style="flex:0">
-                    <label class="form-label">插入於排序</label>
+                <div class="form-group" style="flex:0;min-width:140px">
+                    <label class="form-label" style="white-space:nowrap">插入於排序</label>
                     <input type="number" name="sort_id" class="form-control" placeholder="末尾" min="1">
-                    <small class="text-muted">留空則附加於末尾</small>
+                    <small class="text-muted" style="white-space:nowrap">留空則附加於末尾</small>
                 </div>
                 <div class="form-group" style="flex:2">
                     <label class="form-label">工站名稱 <span class="required">*</span></label>
@@ -193,8 +233,26 @@ $sortLabel = $sort === 'sort_id' ? '依 ID' : '依排序';
                         <td class="cell-text text-muted"><?= htmlspecialchars($s['description'] ?: '-') ?></td>
                         <td><?= $s['fmea_count'] ?></td>
                         <td class="actions">
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="showEdit(<?= $s['id'] ?>, <?= $s['sort_id'] ?>, '<?= htmlspecialchars($s['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($s['description'] ?? '', ENT_QUOTES) ?>')">編輯</button>
-                            <form method="POST" style="display:inline" onsubmit="return confirm('確定刪除？')">
+                            <?php if ($s['sort_id'] > 1): ?>
+                            <form method="POST" style="display:inline-flex;align-items:center">
+                                <input type="hidden" name="action" value="move_up">
+                                <input type="hidden" name="id" value="<?= $s['id'] ?>">
+                                <button type="submit" class="btn btn-secondary btn-sm" title="往前">▲</button>
+                            </form>
+                            <?php else: ?>
+                            <button type="button" class="btn btn-secondary btn-sm" disabled title="已是第一">▲</button>
+                            <?php endif; ?>
+                            <?php if ($s['sort_id'] < $totalStations): ?>
+                            <form method="POST" style="display:inline-flex;align-items:center">
+                                <input type="hidden" name="action" value="move_down">
+                                <input type="hidden" name="id" value="<?= $s['id'] ?>">
+                                <button type="submit" class="btn btn-secondary btn-sm" title="往後">▼</button>
+                            </form>
+                            <?php else: ?>
+                            <button type="button" class="btn btn-secondary btn-sm" disabled title="已是最後">▼</button>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="showEdit(<?= $s['id'] ?>, '<?= htmlspecialchars($s['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($s['description'] ?? '', ENT_QUOTES) ?>')">編輯</button>
+                            <form method="POST" style="display:inline-flex;align-items:center" onsubmit="return confirm('確定刪除？')">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="id" value="<?= $s['id'] ?>">
                                 <button type="submit" class="btn btn-danger btn-sm">刪除</button>
@@ -221,11 +279,6 @@ $sortLabel = $sort === 'sort_id' ? '依 ID' : '依排序';
                 <input type="hidden" name="action" value="update">
                 <input type="hidden" name="id" id="editId">
                 <div class="form-group">
-                    <label class="form-label">排序</label>
-                    <input type="number" name="sort_id" id="editSortId" class="form-control" min="1">
-                    <small class="text-muted">修改後自動重新排序</small>
-                </div>
-                <div class="form-group">
                     <label class="form-label">工站名稱 <span class="required">*</span></label>
                     <input type="text" name="name" id="editName" class="form-control" required>
                 </div>
@@ -243,14 +296,13 @@ $sortLabel = $sort === 'sort_id' ? '依 ID' : '依排序';
 </div>
 
 <script>
-function showEdit(id, sortId, name, desc) {
+function showEdit(id, name, desc) {
     document.getElementById('editId').value = id;
-    document.getElementById('editSortId').value = sortId;
     document.getElementById('editName').value = name;
     document.getElementById('editDesc').value = desc || '';
     document.getElementById('editModal').classList.add('active');
     document.body.classList.add('modal-open');
-    document.getElementById('editSortId').focus();
+    document.getElementById('editName').focus();
 }
 function closeEdit() {
     document.getElementById('editModal').classList.remove('active');
